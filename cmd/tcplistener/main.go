@@ -1,47 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"log"
 	"net"
+
+	"github.com/lizakasam/http-from-tcp/internal/request"
 )
-
-func getLinesChannel(f io.ReadCloser) <-chan string {
-	out := make(chan string, 1)
-	var line string
-
-	go func() {
-		for {
-			data := make([]byte, 8)
-			n, err := f.Read(data)
-			if err != nil {
-				break
-			}
-
-			data = data[:n]
-			if i := bytes.IndexByte(data, '\n'); i != -1 {
-				line += string(data[:i])
-				data = data[i+1:]
-
-				out <- line
-				line = ""
-			}
-
-			line += string(data)
-		}
-
-		if len(line) != 0 {
-			out <- line
-		}
-
-		defer f.Close()
-		defer close(out)
-	}()
-
-	return out
-}
 
 func main() {
 	listener, err := net.Listen("tcp", ":42069")
@@ -59,9 +24,15 @@ func main() {
 		}
 		fmt.Println("Connection to TCP has been established..")
 
-		for line := range getLinesChannel(conn) {
-			fmt.Printf("%s\n", line)
+		res, err := request.RequestFromReader(conn)
+		if err != nil {
+			log.Fatal("error", err)
 		}
-		fmt.Println("Connection will be closed..")
+		fmt.Printf(`Request line:
+		- Method: %s
+		- Target: %s
+		- Version: %s`, res.RequestLine.Method, res.RequestLine.RequestTarget, res.RequestLine.HttpVersion)
+
+		fmt.Println("\nConnection will be closed..")
 	}
 }
