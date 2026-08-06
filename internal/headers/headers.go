@@ -35,8 +35,10 @@ func parseHeadersLine(data string) (key string, value string, err error) {
 }
 
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
+
 	dataString := string(data)
-	i := strings.Index(dataString, "\r\n")
+	dataStringLowercase := strings.ToLower(dataString)
+	i := strings.Index(dataStringLowercase, "\r\n")
 
 	// incomplete data so no parsing yet
 	if i == -1 {
