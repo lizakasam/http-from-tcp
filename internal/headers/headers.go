@@ -71,7 +71,13 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, err
 	}
 
-	h[k] = v
+	val, isExisting := h[k]
 
-	return i + 2, false, nil
+	if !isExisting {
+		h[k] = v
+		return i + 2, false, nil
+	} else {
+		h[k] = val + ", " + v
+		return i + 2, false, nil
+	}
 }

@@ -73,7 +73,7 @@ func TestParseHeaders(t *testing.T) {
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
 
-	// no CRLF yet → needs more data
+	// no CRLF yet -> needs more data
 	headers = NewHeaders()
 	data = []byte("Host: localhost:42069")
 	n, done, err = headers.Parse(data)
@@ -81,4 +81,32 @@ func TestParseHeaders(t *testing.T) {
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
 	assert.Len(t, headers, 0)
+
+	// multiple values assigned to a single key
+	headers = NewHeaders()
+	data = []byte("Set-Person: lane-loves-go\r\nSet-Person: prime-loves-zig\r\nSet-Person: tj-loves-ocaml\r\n\r\n")
+	offset = 0
+	done = false
+	for !done {
+		n, done, err = headers.Parse(data[offset:])
+		require.NoError(t, err)
+		offset += n
+	}
+	assert.Equal(t, "lane-loves-go, prime-loves-zig, tj-loves-ocaml", headers["set-person"])
+	require.NotNil(t, headers)
+	assert.True(t, done)
+
+	// same value repeated → still merged, comma-separated
+	headers = NewHeaders()
+	data = []byte("Set-Person: lane-loves-go\r\nSet-Person: lane-loves-go\r\n\r\n")
+	offset = 0
+	done = false
+	for !done {
+		n, done, err = headers.Parse(data[offset:])
+		require.NoError(t, err)
+		offset += n
+	}
+	assert.Equal(t, "lane-loves-go, lane-loves-go", headers["set-person"])
+	require.NotNil(t, headers)
+	assert.True(t, done)
 }
