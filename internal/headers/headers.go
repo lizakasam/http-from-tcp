@@ -11,13 +11,22 @@ func NewHeaders() Headers {
 	return make(Headers)
 }
 
-type headersParsing struct {
-	headers     Headers
-	parserState bool
+const tokenChars = "!#$%&'*+-.^_`|~"
+
+func validKey(key string) bool {
+	for _, c := range key {
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			continue
+		}
+		if !strings.ContainsRune(tokenChars, c) {
+			return false
+		}
+	}
+	return true
 }
 
 func parseHeadersLine(data string) (key string, value string, err error) {
-	if string(data[0]) == " " {
+	if data[0] == ' ' || data[0] == '\t' {
 		return "", "", errors.New("error: whitespace before key is not allowed")
 	}
 
@@ -25,29 +34,35 @@ func parseHeadersLine(data string) (key string, value string, err error) {
 	if m == -1 {
 		return "", "", errors.New("error: no colon in the header")
 	}
-
-	n := data[m-1]
-	if (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z') {
-		return string(data[:m]), strings.TrimSpace(string(data[m+1:])), nil
-	} else {
-		return "", "", errors.New("error: between key value and colon we have no valid char")
+	if m == 0 {
+		return "", "", errors.New("error: header key is empty")
 	}
+
+	if data[m-1] == ' ' || data[m-1] == '\t' {
+		return "", "", errors.New("error: whitespace between key and colon")
+	}
+
+	key = strings.ToLower(data[:m])
+
+	if !validKey(key) {
+		return "", "", errors.New("error: invalid character in header key")
+	}
+
+	return key, strings.TrimSpace(data[m+1:]), nil
 }
 
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
-
 	dataString := string(data)
-	dataStringLowercase := strings.ToLower(dataString)
-	i := strings.Index(dataStringLowercase, "\r\n")
+	i := strings.Index(dataString, "\r\n")
 
 	// incomplete data so no parsing yet
 	if i == -1 {
 		return 0, false, nil
 	}
 
-	// if newline only contains \r\n then its done
-	if dataString[i:] == "\r\n" {
-		return 0, true, nil
+	// CRLF at the start of the data → empty line → end of headers
+	if i == 0 {
+		return 2, true, nil
 	}
 
 	// we try to parse the correct data
@@ -56,9 +71,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, err
 	}
 
-	if k != "" && v != "" {
-		h[k] = v
-	}
+	h[k] = v
 
 	return i + 2, false, nil
 }

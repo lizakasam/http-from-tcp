@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRequestLineParse(t *testing.T) {
+func TestParseHeaders(t *testing.T) {
 	// valid single header → key stored lowercase
 	headers := NewHeaders()
 	data := []byte("Host: localhost:42069\r\n\r\n")
@@ -72,4 +72,13 @@ func TestRequestLineParse(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
+
+	// no CRLF yet → needs more data
+	headers = NewHeaders()
+	data = []byte("Host: localhost:42069")
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+	assert.Len(t, headers, 0)
 }
