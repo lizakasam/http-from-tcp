@@ -4,11 +4,22 @@ import (
 	"errors"
 	"io"
 	"strings"
+
+	"github.com/lizakasam/http-from-tcp/internal/headers"
+)
+
+type requestState int
+
+const (
+	stateInitialized requestState = iota
+	requestStateDone
+	stateDone
 )
 
 type Request struct {
 	RequestLine RequestLine
-	ParserState int
+	ParserState requestState
+	Headers     headers.Headers
 }
 
 type RequestLine struct {
@@ -18,7 +29,8 @@ type RequestLine struct {
 }
 
 func (r *Request) parse(data []byte) (int, error) {
-	if r.ParserState == 0 {
+	totalBytesParsed := 0
+	if r.ParserState == stateInitialized {
 		request := string(data)
 
 		for {
@@ -31,9 +43,10 @@ func (r *Request) parse(data []byte) (int, error) {
 
 			// corerct parsing
 			if bytesConsumed != 0 {
+				totalBytesParsed += bytesConsumed
 				r.RequestLine = res.RequestLine
-				r.ParserState = 1
-				return bytesConsumed, nil
+				r.ParserState = requestStateDone
+				return totalBytesParsed, nil
 			}
 
 			// incomplete parsing
@@ -41,7 +54,35 @@ func (r *Request) parse(data []byte) (int, error) {
 				return 0, nil
 			}
 		}
-	} else if r.ParserState == 1 {
+	} else if r.ParserState == requestStateDone {
+		done := false
+		hdrs := headers.NewHeaders()
+
+		for done != true {
+			n, isDone, err := hdrs.Parse(data)
+
+			if err != nil {
+				return 0, errors.New("error: not a valid headers")
+			}
+
+			// corerct parsing
+			if n != 0 {
+				done = isDone
+				totalBytesParsed += n
+				r.Headers = hdrs
+				break
+			}
+
+			// incomplete parsing
+			if n == 0 {
+				return 0, nil
+			}
+		}
+
+		r.ParserState = stateDone
+		return totalBytesParsed, nil
+
+	} else if r.ParserState == stateDone {
 		return 0, errors.New("error: trying to read data in a done state")
 	} else {
 		return 0, errors.New("error: not a valid state of parser")
@@ -89,13 +130,12 @@ func parseRequestLine(req string) (*Request, int, error) {
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	req := &Request{ParserState: 0}
-	req.ParserState = 0
+	req := &Request{ParserState: stateInitialized}
 
 	buf := make([]byte, 8)
 	readToIndex := 0
 
-	for req.ParserState != 1 {
+	for req.ParserState != stateDone {
 		if len(buf) == cap(buf) {
 			newBuf := make([]byte, len(buf)*2)
 			copy(newBuf, buf)
@@ -104,7 +144,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 		n, err := reader.Read(buf[readToIndex:])
 		if err == io.EOF {
-			req.ParserState = 1
+			req.ParserState = stateDone
 			break
 		}
 		if err != nil {
