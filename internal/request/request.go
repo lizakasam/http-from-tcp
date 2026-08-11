@@ -3,6 +3,7 @@ package request
 import (
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/lizakasam/http-from-tcp/internal/headers"
@@ -12,7 +13,8 @@ type requestState int
 
 const (
 	stateInitialized requestState = iota
-	requestStateDone
+	requestParsingDone
+	headerParsingDone
 	stateDone
 )
 
@@ -20,6 +22,7 @@ type Request struct {
 	RequestLine RequestLine
 	ParserState requestState
 	Headers     headers.Headers
+	Body        []byte
 }
 
 type RequestLine struct {
@@ -44,7 +47,7 @@ func (r *Request) parse(data []byte) (int, error) {
 		if bytesConsumed != 0 {
 			totalBytesParsed += bytesConsumed
 			r.RequestLine = res.RequestLine
-			r.ParserState = requestStateDone
+			r.ParserState = requestParsingDone
 			return totalBytesParsed, nil
 		}
 
@@ -54,7 +57,7 @@ func (r *Request) parse(data []byte) (int, error) {
 		}
 	}
 
-	if r.ParserState == requestStateDone {
+	if r.ParserState == requestParsingDone {
 		n, isDone, err := r.Headers.Parse(data)
 
 		if err != nil {
@@ -64,7 +67,7 @@ func (r *Request) parse(data []byte) (int, error) {
 		// corerct parsing
 		if isDone {
 			totalBytesParsed += n
-			r.ParserState = stateDone
+			r.ParserState = headerParsingDone
 			return totalBytesParsed, nil
 		}
 
@@ -78,12 +81,32 @@ func (r *Request) parse(data []byte) (int, error) {
 		}
 	}
 
-	if r.ParserState == stateDone {
-		// return 0, errors.New("error: trying to read data in a done state")
-		return totalBytesParsed, nil
-	} else {
-		return 0, errors.New("error: invalid state")
+	contentLengthString := r.Headers.Get("content-length")
+	contentLength, err := strconv.Atoi(contentLengthString)
+	if err != nil {
+		return 0, errors.New("error: invalid integer for content length")
 	}
+
+	if r.ParserState == headerParsingDone {
+
+		if contentLengthString == "" {
+			r.ParserState = stateDone
+			return 0, nil
+		} else {
+
+			if len(data) > contentLength {
+				return 0, errors.New("error: len of body is greater than content length specified")
+			} else if len(data) == contentLength {
+				r.Body = data
+				r.ParserState = stateDone
+				return contentLength, nil
+			}
+
+			return 0, nil
+		}
+	}
+
+	return 0, errors.New("error: invalid state")
 }
 
 func parseRequestLine(req string) (*Request, int, error) {
@@ -141,6 +164,18 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 		n, err := reader.Read(buf[readToIndex:])
 		if err == io.EOF {
+			if req.ParserState == headerParsingDone {
+				contentLengthString := req.Headers.Get("content-length")
+				if contentLengthString != "" {
+					contentLength, convErr := strconv.Atoi(contentLengthString)
+					if convErr != nil {
+						return nil, errors.New("error: invalid integer for content length")
+					}
+					if readToIndex < contentLength {
+						return nil, errors.New("error: content length defined is more than the body")
+					}
+				}
+			}
 			req.ParserState = stateDone
 			break
 		}

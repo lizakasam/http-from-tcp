@@ -28,10 +28,18 @@ func main() {
 		if err != nil {
 			log.Fatal("error", err)
 		}
-		fmt.Printf(`Request line:
-		- Method: %s
-		- Target: %s
-		- Version: %s`, res.RequestLine.Method, res.RequestLine.RequestTarget, res.RequestLine.HttpVersion)
+
+		fmt.Println("Request line:")
+		fmt.Printf("- Method: %s\n", res.RequestLine.Method)
+		fmt.Printf("- Target: %s\n", res.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %s\n", res.RequestLine.HttpVersion)
+		fmt.Println()
+		fmt.Println("Headers:")
+		for key, val := range res.Headers {
+			fmt.Printf("- %s: %s\n", key, val)
+		}
+		fmt.Println("Body:")
+		fmt.Println(string(res.Body))
 
 		fmt.Println("\nConnection will be closed..")
 	}

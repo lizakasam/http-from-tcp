@@ -25,6 +25,10 @@ func validKey(key string) bool {
 	return true
 }
 
+func (h Headers) Get(key string) string {
+	return h[strings.ToLower(key)]
+}
+
 func parseHeadersLine(data string) (key string, value string, err error) {
 	if data[0] == ' ' || data[0] == '\t' {
 		return "", "", errors.New("error: whitespace before key is not allowed")
