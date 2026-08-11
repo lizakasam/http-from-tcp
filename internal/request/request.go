@@ -33,59 +33,56 @@ func (r *Request) parse(data []byte) (int, error) {
 	if r.ParserState == stateInitialized {
 		request := string(data)
 
-		for {
-			res, bytesConsumed, err := parseRequestLine(request)
+		res, bytesConsumed, err := parseRequestLine(request)
 
-			// incorrect
-			if bytesConsumed == -1 {
-				return 0, err
-			}
-
-			// corerct parsing
-			if bytesConsumed != 0 {
-				totalBytesParsed += bytesConsumed
-				r.RequestLine = res.RequestLine
-				r.ParserState = requestStateDone
-				return totalBytesParsed, nil
-			}
-
-			// incomplete parsing
-			if bytesConsumed == 0 {
-				return 0, nil
-			}
-		}
-	} else if r.ParserState == requestStateDone {
-		done := false
-		hdrs := headers.NewHeaders()
-
-		for done != true {
-			n, isDone, err := hdrs.Parse(data)
-
-			if err != nil {
-				return 0, errors.New("error: not a valid headers")
-			}
-
-			// corerct parsing
-			if n != 0 {
-				done = isDone
-				totalBytesParsed += n
-				r.Headers = hdrs
-				break
-			}
-
-			// incomplete parsing
-			if n == 0 {
-				return 0, nil
-			}
+		// incorrect
+		if bytesConsumed == -1 {
+			return 0, err
 		}
 
-		r.ParserState = stateDone
+		// corerct parsing
+		if bytesConsumed != 0 {
+			totalBytesParsed += bytesConsumed
+			r.RequestLine = res.RequestLine
+			r.ParserState = requestStateDone
+			return totalBytesParsed, nil
+		}
+
+		// incomplete parsing
+		if bytesConsumed == 0 {
+			return 0, nil
+		}
+	}
+
+	if r.ParserState == requestStateDone {
+		n, isDone, err := r.Headers.Parse(data)
+
+		if err != nil {
+			return 0, err
+		}
+
+		// corerct parsing
+		if isDone {
+			totalBytesParsed += n
+			r.ParserState = stateDone
+			return totalBytesParsed, nil
+		}
+
+		if n != 0 {
+			return n, nil
+		}
+
+		// incomplete parsing
+		if n == 0 {
+			return 0, nil
+		}
+	}
+
+	if r.ParserState == stateDone {
+		// return 0, errors.New("error: trying to read data in a done state")
 		return totalBytesParsed, nil
-
-	} else if r.ParserState == stateDone {
-		return 0, errors.New("error: trying to read data in a done state")
 	} else {
-		return 0, errors.New("error: not a valid state of parser")
+		return 0, errors.New("error: invalid state")
 	}
 }
 
@@ -130,13 +127,13 @@ func parseRequestLine(req string) (*Request, int, error) {
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	req := &Request{ParserState: stateInitialized}
+	req := &Request{ParserState: stateInitialized, Headers: headers.NewHeaders()}
 
 	buf := make([]byte, 8)
 	readToIndex := 0
 
 	for req.ParserState != stateDone {
-		if len(buf) == cap(buf) {
+		if readToIndex == len(buf) {
 			newBuf := make([]byte, len(buf)*2)
 			copy(newBuf, buf)
 			buf = newBuf
