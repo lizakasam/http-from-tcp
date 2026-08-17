@@ -13,38 +13,15 @@ import (
 type Server struct {
 	listener net.Listener
 	closed   atomic.Bool
+	handler  Handler
 }
 
 type HandlerError struct {
-	statusCode response.StatusCode
-	errMsg     string
+	StatusCode response.StatusCode
+	ErrMsg     string
 }
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError {
-
-}
-
-func (s *Server) Close() error {
-	s.closed.Store(true)
-
-	return s.listener.Close()
-}
-
-func (s *Server) handle(conn net.Conn) {
-	defer conn.Close()
-	body := []byte("Hello World!\n")
-
-	if err := response.WriteStatusLine(conn, response.StatusOK); err != nil {
-		return
-	}
-	if err := response.WriteHeaders(conn, response.GetDefaultHeaders(len(body))); err != nil {
-		return
-	}
-	if _, err := conn.Write([]byte("\r\n")); err != nil {
-		return
-	}
-	_, _ = conn.Write(body)
-}
+type Handler func(w *response.Writer, req *request.Request)
 
 func (s *Server) listen() {
 	for {
@@ -60,6 +37,39 @@ func (s *Server) listen() {
 	}
 }
 
+func (s *Server) handle(conn net.Conn) {
+	defer conn.Close()
+
+	req, err := request.RequestFromReader(conn)
+	if err != nil {
+		handleErr := &HandlerError{
+			StatusCode: response.StatusBadRequest,
+			ErrMsg:     "Bad Request\n",
+		}
+		_ = handleErr.Write(conn)
+		return
+	}
+
+	writer := response.NewWriter(conn)
+	s.handler(writer, req)
+}
+
+func (h *HandlerError) Write(w io.Writer) error {
+	writer := response.NewWriter(w)
+	body := []byte(h.ErrMsg)
+
+	if err := writer.WriteStatusLine(h.StatusCode); err != nil {
+		return err
+	}
+
+	headers := response.GetDefaultHeaders(len(body))
+	if err := writer.WriteHeaders(headers); err != nil {
+		return err
+	}
+	_, err := writer.WriteBody(body)
+	return err
+}
+
 func Serve(port int, h Handler) (*Server, error) {
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
@@ -68,9 +78,15 @@ func Serve(port int, h Handler) (*Server, error) {
 
 	server := &Server{
 		listener: listener,
+		handler:  h,
 	}
 
 	go server.listen()
 
 	return server, nil
+}
+
+func (s *Server) Close() error {
+	s.closed.Store(true)
+	return s.listener.Close()
 }

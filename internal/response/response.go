@@ -16,7 +16,19 @@ const (
 	StatusInternalServerError StatusCode = 500
 )
 
-func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
+type Writer struct {
+	output  io.Writer
+	Headers headers.Headers
+}
+
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{
+		output:  w,
+		Headers: headers.NewHeaders(),
+	}
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
 	reasonPhrase := ""
 
 	switch statusCode {
@@ -31,7 +43,7 @@ func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
 	}
 
 	_, err := fmt.Fprintf(
-		w, "HTTP/1.1 %d %s\r\n",
+		w.output, "HTTP/1.1 %d %s\r\n",
 		statusCode,
 		reasonPhrase,
 	)
@@ -49,11 +61,16 @@ func GetDefaultHeaders(contentLen int) headers.Headers {
 	return h
 }
 
-func WriteHeaders(w io.Writer, headers headers.Headers) error {
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
 	for name, val := range headers {
-		if _, err := fmt.Fprintf(w, "%s: %s\r\n", name, val); err != nil {
+		if _, err := fmt.Fprintf(w.output, "%s: %s\r\n", name, val); err != nil {
 			return err
 		}
 	}
-	return nil
+	_, err := io.WriteString(w.output, "\r\n")
+	return err
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	return w.output.Write(p)
 }

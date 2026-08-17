@@ -67,7 +67,11 @@ func (r *Request) parse(data []byte) (int, error) {
 		// corerct parsing
 		if isDone {
 			totalBytesParsed += n
-			r.ParserState = headerParsingDone
+			if r.Headers.Get("content-length") == "" || r.Headers.Get("content-length") == "0" {
+				r.ParserState = stateDone
+			} else {
+				r.ParserState = headerParsingDone
+			}
 			return totalBytesParsed, nil
 		}
 
@@ -81,29 +85,26 @@ func (r *Request) parse(data []byte) (int, error) {
 		}
 	}
 
-	contentLengthString := r.Headers.Get("content-length")
-	contentLength, err := strconv.Atoi(contentLengthString)
-	if err != nil {
-		return 0, errors.New("error: invalid integer for content length")
-	}
-
 	if r.ParserState == headerParsingDone {
-
+		contentLengthString := r.Headers.Get("content-length")
 		if contentLengthString == "" {
 			r.ParserState = stateDone
 			return 0, nil
-		} else {
-
-			if len(data) > contentLength {
-				return 0, errors.New("error: len of body is greater than content length specified")
-			} else if len(data) == contentLength {
-				r.Body = data
-				r.ParserState = stateDone
-				return contentLength, nil
-			}
-
-			return 0, nil
 		}
+
+		contentLength, err := strconv.Atoi(contentLengthString)
+		if err != nil || contentLength < 0 {
+			return 0, errors.New("error: invalid integer for content length")
+		}
+		if len(data) > contentLength {
+			return 0, errors.New("error: len of body is greater than content length specified")
+		} else if len(data) == contentLength {
+			r.Body = data
+			r.ParserState = stateDone
+			return contentLength, nil
+		}
+
+		return 0, nil
 	}
 
 	return 0, errors.New("error: invalid state")
@@ -185,12 +186,17 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 		readToIndex += n
 
-		bytesConsumed, err := req.parse(buf[:readToIndex])
-		if err != nil {
-			return nil, err
+		for readToIndex > 0 && req.ParserState != stateDone {
+			bytesConsumed, err := req.parse(buf[:readToIndex])
+			if err != nil {
+				return nil, err
+			}
+			copy(buf, buf[bytesConsumed:readToIndex])
+			readToIndex -= bytesConsumed
+			if bytesConsumed == 0 {
+				break
+			}
 		}
-		copy(buf, buf[bytesConsumed:readToIndex])
-		readToIndex -= bytesConsumed
 	}
 
 	return req, nil
