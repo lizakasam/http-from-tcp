@@ -29,9 +29,9 @@ func main() {
 
 			w.Headers = response.GetDefaultHeaders(len(body))
 			w.Headers["Content-Type"] = "text/html"
-			_ = w.WriteStatusLine(response.StatusBadRequest)
-			_ = w.WriteHeaders(w.Headers)
-			_, _ = w.WriteBody(body)
+			w.WriteStatusLine(response.StatusBadRequest)
+			w.WriteHeaders(w.Headers)
+			w.WriteBody(body)
 			return
 
 		case "/myproblem":
@@ -47,9 +47,9 @@ func main() {
 
 			w.Headers = response.GetDefaultHeaders(len(body))
 			w.Headers["Content-Type"] = "text/html"
-			_ = w.WriteStatusLine(response.StatusInternalServerError)
-			_ = w.WriteHeaders(w.Headers)
-			_, _ = w.WriteBody(body)
+			w.WriteStatusLine(response.StatusInternalServerError)
+			w.WriteHeaders(w.Headers)
+			w.WriteBody(body)
 			return
 
 		}
@@ -66,9 +66,9 @@ func main() {
 
 		w.Headers = response.GetDefaultHeaders(len(body))
 		w.Headers["Content-Type"] = "text/html"
-		_ = w.WriteStatusLine(response.StatusOK)
-		_ = w.WriteHeaders(w.Headers)
-		_, _ = w.WriteBody(body)
+		w.WriteStatusLine(response.StatusOK)
+		w.WriteHeaders(w.Headers)
+		w.WriteBody(body)
 	}
 
 	srv, err := server.Serve(port, handler)
